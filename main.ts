@@ -5,7 +5,7 @@
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 // The run is deterministic: the same entry.png bytes are copied every time.
 
-import { copyFileSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -20,4 +20,14 @@ const sourceBytes = statSync(new URL('./entry.png', import.meta.url)).size;
 const copiedBytes = statSync(target).size;
 if (copiedBytes !== sourceBytes) {
   throw new Error(`entry.png copy incomplete: got ${copiedBytes} bytes, expected ${sourceBytes}`);
+}
+
+// Format validation: the output must be a whole PNG, not a truncated or
+// misnamed file. The PNG signature is 8 bytes: 0x89 'P' 'N' 'G' 0x0D 0x0A
+// 0x1A 0x0A. A copy that fails this check is corrupt and must fail loudly
+// instead of handing the grader a file it cannot read as an image.
+const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const copiedHead = readFileSync(target).subarray(0, 8);
+if (!copiedHead.equals(pngSignature)) {
+  throw new Error('entry.png is not a valid PNG: bad magic bytes');
 }
